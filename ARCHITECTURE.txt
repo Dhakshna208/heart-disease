@@ -1,0 +1,471 @@
+================================================================================
+                         CARDIOAI SYSTEM ARCHITECTURE
+                    Heart Disease Prediction Application
+================================================================================
+
+
+TABLE OF CONTENTS
+-----------------
+1. System Overview
+2. How Data Flows Through the System
+3. The Machine Learning Model (Random Forest)
+4. The AI Wellness Advisor (LLM)
+5. Database Storage
+6. File Structure
+7. Step-by-Step Example
+
+
+================================================================================
+1. SYSTEM OVERVIEW
+================================================================================
+
+CardioAI is a web application that predicts heart disease risk. It has three 
+main parts that work together:
+
+    +------------------+         +------------------+         +------------------+
+    |                  |         |                  |         |                  |
+    |     FRONTEND     | <-----> |     BACKEND      | <-----> |    SERVICES      |
+    |   (What you see) |   API   |  (Brain/Logic)   |         | (ML, AI, Database|
+    |                  |         |                  |         |                  |
+    +------------------+         +------------------+         +------------------+
+    
+    React + Vite              Node.js + Express         Random Forest Model
+    Port 5173                 Port 8000                 Groq LLM (Llama 3.3)
+                                                        MongoDB Atlas
+
+
+SIMPLE ANALOGY:
+---------------
+Think of it like ordering food at a restaurant:
+
+    YOU (User)           --> WAITER (Frontend)    --> KITCHEN (Backend)
+    "I want a burger"        Takes your order         Cooks the food
+                             Shows you the menu       Uses recipes (ML Model)
+                             Brings your food         Gets ingredients (Database)
+
+
+================================================================================
+2. HOW DATA FLOWS THROUGH THE SYSTEM
+================================================================================
+
+When a user submits a health check, here is exactly what happens:
+
+
+STEP 1: User Fills Form
+-----------------------
+
+    User enters:
+    +----------------------------------+
+    | Name: John Smith                 |
+    | Age: 55                          |
+    | Blood Pressure: 145              |
+    | Cholesterol: 250                 |
+    | ... (other health data)          |
+    +----------------------------------+
+                    |
+                    v
+
+STEP 2: Frontend Sends Data to Backend
+--------------------------------------
+
+    The React app sends this data to the server:
+    
+    POST http://localhost:8000/api/predict
+    
+    Body: {
+        "patient_name": "John Smith",
+        "age": 55,
+        "trestbps": 145,
+        "chol": 250,
+        ... (13 total features)
+    }
+                    |
+                    v
+
+STEP 3: Backend Processes the Request
+-------------------------------------
+
+    The server.js file receives this and does THREE things:
+    
+    A) PREDICTION (ml.js)
+       - Takes the 13 health values
+       - Runs them through Random Forest model
+       - Returns: Risk Score = 67.5%
+    
+    B) AI ADVICE (llm.js)
+       - Sends patient data to Groq AI
+       - AI generates personalized recommendations
+       - Returns: "Reduce salt intake, exercise 30 min daily..."
+    
+    C) SAVE TO DATABASE
+       - Stores the prediction in MongoDB
+       - Links it to the patient's record
+                    |
+                    v
+
+STEP 4: Response Sent Back
+--------------------------
+
+    Backend sends back:
+    {
+        "risk_score": 67.5,
+        "risk_level": "Moderate",
+        "recommendations": "Based on your results...",
+        "feature_importance": { "cp": 0.23, "age": 0.18, ... }
+    }
+                    |
+                    v
+
+STEP 5: Frontend Displays Results
+---------------------------------
+
+    User sees:
+    +----------------------------------+
+    |        Your Risk Score           |
+    |            67.5%                 |
+    |      (Moderate Risk)             |
+    |                                  |
+    |   AI Recommendations:            |
+    |   - Reduce salt intake           |
+    |   - Exercise 30 min daily        |
+    +----------------------------------+
+
+
+================================================================================
+3. THE MACHINE LEARNING MODEL (Random Forest)
+================================================================================
+
+WHAT IS RANDOM FOREST?
+----------------------
+
+Random Forest is like asking 100 doctors for their opinion. Each doctor 
+(decision tree) looks at your health data and makes a prediction. Then we 
+take the average of all 100 opinions.
+
+    Patient Data (13 values)
+            |
+            v
+    +-------+-------+-------+-------+     +-------+
+    |Tree 1 |Tree 2 |Tree 3 |Tree 4 | ... |Tree100|
+    |  65%  |  70%  |  60%  |  72%  |     |  68%  |
+    +-------+-------+-------+-------+     +-------+
+            |       |       |       |           |
+            +-------+-------+-------+-----------+
+                            |
+                            v
+                    Average = 67.5%
+                    (Final Prediction)
+
+
+HOW EACH TREE WORKS (Decision Tree):
+-------------------------------------
+
+Each tree asks yes/no questions about your health:
+
+                    Is Age > 55?
+                   /            \
+                 YES             NO
+                 /                \
+        Is Cholesterol > 240?    Is Exercise Pain = Yes?
+           /        \                /        \
+         YES        NO             YES        NO
+          |          |              |          |
+       HIGH       MEDIUM         MEDIUM       LOW
+       RISK       RISK           RISK        RISK
+
+
+EXAMPLE:
+--------
+John Smith, 55 years old, Cholesterol 250:
+
+    Tree 1 thinks: Age=55 (borderline), Chol=250 (high) --> 65% risk
+    Tree 2 thinks: Chest pain=none, good heart rate --> 70% risk  
+    Tree 3 thinks: Blood pressure=145 (elevated) --> 60% risk
+    ...
+    
+    Final: Average of 100 trees = 67.5% risk
+
+
+THE 13 INPUT FEATURES:
+----------------------
+
+    Feature         | What It Means                  | Example Value
+    ----------------|--------------------------------|---------------
+    age             | Patient age in years           | 55
+    sex             | Male=1, Female=0               | 1
+    cp              | Chest pain type (0-3)          | 2
+    trestbps        | Resting blood pressure         | 145
+    chol            | Cholesterol level              | 250
+    fbs             | Blood sugar > 120? (0/1)       | 0
+    restecg         | ECG results (0-2)              | 1
+    thalach         | Maximum heart rate achieved    | 155
+    exang           | Exercise chest pain (0/1)      | 0
+    oldpeak         | ST depression (heart stress)   | 1.5
+    slope           | Heart response slope (0-2)     | 1
+    ca              | Number of blocked vessels (0-4)| 1
+    thal            | Blood flow type (0-3)          | 2
+
+
+================================================================================
+4. THE AI WELLNESS ADVISOR (LLM)
+================================================================================
+
+WHAT IS IT?
+-----------
+
+After the ML model predicts the risk score, we send the patient's data to 
+Groq's AI (Llama 3.3 model) to generate personalized health advice.
+
+
+HOW IT WORKS:
+-------------
+
+    Patient Data + Risk Score
+            |
+            v
+    +------------------------+
+    |   Groq AI (Llama 3.3)  |
+    |                        |
+    |   "This 55 year old    |
+    |   male has elevated    |
+    |   blood pressure and   |
+    |   cholesterol. Here    |
+    |   are my suggestions:" |
+    +------------------------+
+            |
+            v
+    Personalized Recommendations:
+    
+    1. What This Means
+       Your risk score of 67.5% indicates moderate concern...
+    
+    2. Food Recommendations  
+       - Eat more: Oatmeal, salmon, nuts, leafy greens
+       - Eat less: Red meat, fried foods, salt
+    
+    3. Exercise Plan
+       - Walk 30 minutes daily
+       - Light swimming or cycling
+    
+    4. Lifestyle Tips
+       - Reduce stress with meditation
+       - Get 7-8 hours of sleep
+    
+    5. Warning Signs
+       - Seek immediate help if: chest pain, shortness of breath
+
+
+EXAMPLE PROMPT SENT TO AI:
+--------------------------
+
+    "You are a health advisor. A 55 year old male has:
+     - Blood Pressure: 145 (elevated)
+     - Cholesterol: 250 (high)
+     - Heart Disease Risk: 67.5%
+     
+     Please provide friendly, easy-to-understand health advice..."
+
+
+================================================================================
+5. DATABASE STORAGE (MongoDB)
+================================================================================
+
+WHAT IS STORED:
+---------------
+
+    MongoDB Atlas (Cloud Database)
+            |
+            +-- Collection: patients
+            |       |
+            |       +-- { _id: "abc123",
+            |       |     name: "John Smith",
+            |       |     age: 55,
+            |       |     sex: 1 }
+            |       |
+            |       +-- { _id: "def456",
+            |             name: "Mary Johnson",
+            |             age: 42,
+            |             sex: 0 }
+            |
+            +-- Collection: predictions
+                    |
+                    +-- { _id: "pred001",
+                    |     patientId: "abc123",
+                    |     riskScore: 67.5,
+                    |     inputData: {...},
+                    |     createdAt: "2024-01-06" }
+                    |
+                    +-- { _id: "pred002",
+                          patientId: "abc123",
+                          riskScore: 55.2,
+                          inputData: {...},
+                          createdAt: "2024-01-07" }
+
+
+HOW DATA IS LINKED:
+-------------------
+
+    John Smith (patient abc123)
+         |
+         +-- Prediction 1: Jan 6, Risk 67.5%
+         |
+         +-- Prediction 2: Jan 7, Risk 55.2% (improved!)
+         |
+         +-- Prediction 3: ...
+
+    This lets us track a patient's heart health over time.
+
+
+================================================================================
+6. FILE STRUCTURE
+================================================================================
+
+    cardioai/
+    |
+    +-- backend/                    (Server-side code)
+    |   |
+    |   +-- server.js               Main server, handles all API requests
+    |   +-- ml.js                   Random Forest model (training + prediction)
+    |   +-- llm.js                  AI recommendations (Groq integration)
+    |   +-- pdf.js                  PDF report generator
+    |   +-- .env                    Secret keys (MongoDB, Groq API)
+    |   +-- data/
+    |       +-- heart.csv           Training dataset (250 patients)
+    |
+    +-- frontend/                   (User interface)
+    |   |
+    |   +-- src/
+    |   |   +-- App.jsx             Main app with navigation
+    |   |   +-- index.css           Styling (red/white theme)
+    |   |   +-- pages/
+    |   |       +-- Home.jsx        Landing page
+    |   |       +-- Predict.jsx     Health check form & results
+    |   |       +-- Patients.jsx    Patient records management
+    |   |
+    |   +-- index.html              HTML entry point
+    |
+    +-- ARCHITECTURE.txt            This file
+    +-- inputs.md                   Sample test data
+    +-- clear_database.bat          Script to reset database
+
+
+================================================================================
+7. STEP-BY-STEP EXAMPLE
+================================================================================
+
+Let's trace a complete example from start to finish:
+
+
+SCENARIO: New patient "Priya" checks her heart health
+-----------------------------------------------------
+
+STEP 1: Priya opens http://localhost:5173
+
+    Browser loads React app
+    Home page appears with "Check My Heart" button
+
+
+STEP 2: Priya clicks "Check My Heart" and fills the form
+
+    Page 1 (Basic Info):
+    - Name: Priya Sharma
+    - Age: 35
+    - Gender: Female
+    - Blood Pressure: 118
+    - Cholesterol: 175
+    - Blood Sugar: Normal
+
+    Page 2 (Heart Details):
+    - Chest Pain: No pain
+    - Max Heart Rate: 168
+    - Exercise Pain: No
+    - All other values: Normal/Healthy
+
+
+STEP 3: Priya clicks "Get Results"
+
+    Frontend creates JSON:
+    {
+        "patient_name": "Priya Sharma",
+        "age": 35,
+        "sex": 0,
+        "cp": 3,
+        "trestbps": 118,
+        "chol": 175,
+        ...
+    }
+    
+    Sends POST to http://localhost:8000/api/predict
+
+
+STEP 4: Backend receives request (server.js)
+
+    4a. Creates new patient in MongoDB:
+        db.patients.insert({ name: "Priya Sharma", age: 35, sex: 0 })
+        
+    4b. Calls ml.js to predict:
+        - Random Forest processes 13 values
+        - 100 trees vote
+        - Result: 18.5% risk (Low)
+        
+    4c. Calls llm.js for advice:
+        - Sends data to Groq AI
+        - AI responds: "Great news! Your heart health looks excellent..."
+        
+    4d. Saves prediction to MongoDB:
+        db.predictions.insert({ patientId: "...", riskScore: 18.5 })
+
+
+STEP 5: Backend sends response
+
+    {
+        "risk_score": 18.5,
+        "risk_level": "Low",
+        "recommendations": "Great news! Your heart health looks excellent...",
+        "feature_importance": { "age": 0.25, "chol": 0.18, ... },
+        "prediction_id": "pred789"
+    }
+
+
+STEP 6: Frontend displays results
+
+    +------------------------------------------+
+    |     Results for Priya Sharma             |
+    |                                          |
+    |              18.5%                       |
+    |          (Lower Risk)                    |
+    |                                          |
+    |    Saved to patient record               |
+    |                                          |
+    |    [Download PDF]  [New Check]           |
+    +------------------------------------------+
+    
+    AI Health Advice:
+    Great news! Your heart health looks excellent.
+    Keep up your healthy lifestyle with regular
+    exercise and balanced diet...
+
+
+STEP 7: Priya views her record later
+
+    Goes to "Records" page
+    Clicks on her name
+    Sees her health check history:
+    
+    +------------------------------------------+
+    |    Priya Sharma                          |
+    |    35 years - Female                     |
+    |                                          |
+    |    Health Check History:                 |
+    |    - Jan 6, 2024: 18.5% (Low) [check]    |
+    +------------------------------------------+
+
+
+================================================================================
+                              END OF DOCUMENT
+================================================================================
+
+For questions or issues, check:
+- Backend logs: Look at the terminal running "npm run dev" in backend folder
+- Frontend: Open browser console (F12) for errors
+- Database: Use MongoDB Compass to view data directly
